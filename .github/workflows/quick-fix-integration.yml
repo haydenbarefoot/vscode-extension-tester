@@ -1,0 +1,29 @@
+name: Quick Fix integration
+on:
+  push:
+    branches: ['test/429-quick-fix']
+permissions:
+  contents: read
+jobs:
+  quick-fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CODE_VERSION: max
+      CODE_TYPE: stable
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm install --workspace=extester-test
+      - name: Run Quick Fix in VS Code
+        working-directory: tests/test-project
+        run: |
+          export TEST_RESOURCES="$RUNNER_TEMP/test-resources"
+          xvfb-run -a -s '-screen 0 1920x1080x24' bash -ec 'npm run cb-init && npx --no-install extest setup-and-run "./out/test/editor/quickFixMenu.test.js" --config ./extester.config.json'
