@@ -7,6 +7,21 @@ import { TreeView, TreeView2 } from './treeView';
 export const ERROR_MESSAGE_COMMAND = 'extension.errorMsg';
 
 export function activate(context: vscode.ExtensionContext) {
+	context.subscriptions.push(
+		vscode.languages.registerCodeActionsProvider(
+			{ scheme: 'file', pattern: '**/quick-fix.txt' },
+			{
+				provideCodeActions(document) {
+					return ['First fix', 'Second fix'].map((title) => {
+						const action = new vscode.CodeAction(title, vscode.CodeActionKind.QuickFix);
+						action.edit = new vscode.WorkspaceEdit();
+						action.edit.replace(document.uri, document.lineAt(0).range, title);
+						return action;
+					});
+				},
+			},
+		),
+	);
 	const openCommand = vscode.commands.registerCommand('extension.openFile', async () => {
 		const document = await vscode.workspace.openTextDocument(vscode.Uri.file(path.resolve(__dirname, '..', '..', 'resources', 'test-file.ts')));
 		await vscode.window.showTextDocument(document);

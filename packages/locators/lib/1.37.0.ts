@@ -178,6 +178,11 @@ const editor = {
 		previousMatch: 'Previous match',
 		closePart: 'find',
 	},
+	QuickFixMenu: {
+		constructor: By.css('.action-widget'),
+		item: By.css('.monaco-list-row.action:not(.option-disabled)'),
+		label: By.css('span.title'),
+	},
 	ContentAssist: {
 		constructor: By.className('suggest-widget'),
 		message: By.className('message'),

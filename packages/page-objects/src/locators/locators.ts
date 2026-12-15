@@ -183,6 +183,11 @@ export interface Locators {
 		nextMatch: string;
 		previousMatch: string;
 	};
+	QuickFixMenu: {
+		constructor: By;
+		item: By;
+		label: By;
+	};
 	ContentAssist: {
 		constructor: By;
 		message: By;

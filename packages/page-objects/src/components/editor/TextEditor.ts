@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { ContentAssist, ContextMenu, InputBox } from '../..';
+import { ContentAssist, ContextMenu, InputBox, QuickFixMenu } from '../..';
 import { Key, until, WebElement, error } from 'selenium-webdriver';
 import { fileURLToPath } from 'node:url';
 import { StatusBar } from '../statusBar/StatusBar';
@@ -82,6 +82,16 @@ export class TextEditor extends Editor {
 		const filePath = fileURLToPath(await this.getFileUri());
 		// VS Code serializes file URIs with a lower case drive letter (file:///c%3A/...)
 		return filePath.replace(/^[a-z](?=:)/, (drive) => drive.toUpperCase());
+	}
+
+	/**
+	 * Open Quick Fix at the cursor. Throws a timeout error if no actions appear.
+	 * @param timeout maximum time in milliseconds to wait for the menu
+	 */
+	async openQuickFix(timeout: number = 5000): Promise<QuickFixMenu> {
+		const input = await this.findElement(TextEditor.locators.Editor.inputArea);
+		await input.sendKeys(Key.chord(TextEditor.ctlKey, '.'));
+		return QuickFixMenu.waitForOpen(timeout);
 	}
 
 	/**
