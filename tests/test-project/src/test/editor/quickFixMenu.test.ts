@@ -50,7 +50,7 @@ describe('QuickFixMenu', function () {
 	it('lists enabled actions, matches exact titles and dismisses without editing', async function () {
 		menu = await editor.openQuickFix();
 		const items = await menu.getItems();
-		expect(items.map((item) => item.getLabel())).to.deep.equal(['First fix', 'Second fix']);
+		expect(await Promise.all(items.map((item) => item.getLabel()))).to.deep.equal(['First fix', 'Second fix']);
 		expect(await menu.getItem('First')).to.be.undefined;
 		expect(await menu.getItem('Disabled fix')).to.be.undefined;
 		await menu.close();
@@ -113,7 +113,8 @@ describe('QuickFixMenu', function () {
 		await waitFor(
 			async () => {
 				const rows = await popup.getItems();
-				return rows.length > 0 && rows.every((row) => !['Fix 1', 'Fix 2'].includes(row.getLabel()));
+				const labels = await Promise.all(rows.map((row) => row.getLabel()));
+				return labels.length > 0 && !labels.includes('Fix 1') && !labels.includes('Fix 2');
 			},
 			{ timeout: 5000, message: 'The first action did not scroll out of view' },
 		);
@@ -130,7 +131,7 @@ describe('QuickFixMenu', function () {
 		await editor.moveCursor(2, 1);
 		menu = await editor.openQuickFix();
 		const initial = await menu.getItems();
-		expect(initial.map((item) => item.getLabel())).not.to.include('Fix 60');
+		expect(await Promise.all(initial.map((item) => item.getLabel()))).not.to.include('Fix 60');
 		const last = await menu.getItem('Fix 60');
 		expect(last).to.exist;
 		const obsolete = /stale element|no longer available/i;
