@@ -81,25 +81,20 @@ Windows means a lower case, encoded drive letter (`file:///c%3A/...`).
 
 ## Quick Fix
 
-Move the cursor to the code that needs fixing, then open the menu with the default
-Quick Fix shortcut. If no actions appear within the timeout (5 seconds by default),
-`openQuickFix()` throws a timeout error.
+Use `openQuickFix()` at the cursor to open the [QuickFixMenu](/vscode-extension-tester/objects/editor/quick-fix-menu/).
 
 ```typescript
 await editor.moveCursor(1, 1);
 const menu = await editor.openQuickFix();
-const fix = await menu.getItem('Add missing import');
-if (fix) {
-  await fix.select();
-} else {
+try {
+  const fix = await menu.getItem('Add missing import');
+  if (fix) {
+    await fix.select();
+  }
+} finally {
   await menu.close();
 }
 ```
-
-`getItems()` returns the enabled actions currently rendered by VS Code, excluding
-group headings. `getItem()` matches the exact title and returns `undefined` if
-the action is missing or outside the rendered rows. After selecting an action,
-wait for its expected effect before reading the editor.
 
 ## Content Assist
 

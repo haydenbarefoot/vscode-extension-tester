@@ -118,7 +118,10 @@ export class QuickFixMenu extends Menu {
 
 /** A selectable code action in the Quick Fix menu. */
 export class QuickFixItem extends MenuItem {
-	constructor(private readonly row: ActionRow, private readonly menu: QuickFixMenu) {
+	constructor(
+		private readonly row: ActionRow,
+		private readonly menu: QuickFixMenu,
+	) {
 		super(row.element, menu);
 		this.parent = menu;
 		this.label = row.label;
