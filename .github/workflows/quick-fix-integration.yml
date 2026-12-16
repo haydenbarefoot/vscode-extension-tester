@@ -6,10 +6,18 @@ permissions:
   contents: read
 jobs:
   quick-fix:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        version: [max]
+        include:
+          - os: ubuntu-latest
+            version: min
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
-      CODE_VERSION: max
+      CODE_VERSION: ${{ matrix.version }}
       CODE_TYPE: stable
     steps:
       - uses: actions/checkout@v7
@@ -22,8 +30,14 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build
       - run: npm install --workspace=extester-test
+      - name: Show automatic layout changes
+        shell: bash
+        run: git diff -- '*.ts'
       - name: Run Quick Fix in VS Code
+        shell: bash
         working-directory: tests/test-project
         run: |
           export TEST_RESOURCES="$RUNNER_TEMP/test-resources"
-          xvfb-run -a -s '-screen 0 1920x1080x24' bash -ec 'npm run cb-init && npx --no-install extest setup-and-run "./out/test/editor/quickFixMenu.test.js" --config ./extester.config.json'
+          prefix=()
+          if [[ "$RUNNER_OS" == "Linux" ]]; then prefix=(xvfb-run -a -s '-screen 0 1920x1080x24'); fi
+          "${prefix[@]}" bash -ec 'npm run cb-init && npx --no-install extest setup-and-run "./out/test/editor/quickFixMenu.test.js" --config ./extester.config.json'

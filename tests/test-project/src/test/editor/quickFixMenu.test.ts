@@ -15,14 +15,16 @@
  * limitations under the License.
  */
 
+import { rejects } from 'node:assert/strict';
 import * as path from 'node:path';
 import { expect } from 'chai';
-import { afterEach, beforeEach, EditorView, TextEditor, VSBrowser, Workbench } from 'vscode-extension-tester';
+import { afterEach, beforeEach, EditorView, QuickFixMenu, TextEditor, VSBrowser, Workbench } from 'vscode-extension-tester';
 import { waitFor } from '../testUtils';
 
 describe('QuickFixMenu', function () {
 	this.timeout(30000);
 	let editor: TextEditor;
+	let menu: QuickFixMenu | undefined;
 
 	beforeEach(async function () {
 		await VSBrowser.instance.openResources(path.resolve(__dirname, '..', '..', '..', 'resources', 'quick-fix.txt'));
@@ -36,6 +38,8 @@ describe('QuickFixMenu', function () {
 	});
 
 	afterEach(async function () {
+		await menu?.close();
+		menu = undefined;
 		if (await editor.isDirty()) {
 			await new Workbench().executeCommand('File: Revert File');
 			await waitFor(async () => !(await editor.isDirty()), { timeout: 5000, message: 'Quick Fix fixture stayed dirty' });
@@ -43,26 +47,69 @@ describe('QuickFixMenu', function () {
 		await new EditorView().closeEditor('quick-fix.txt');
 	});
 
-	it('lists actions, matches exact titles and dismisses without editing', async function () {
-		const menu = await editor.openQuickFix();
-		try {
-			const titles = await Promise.all((await menu.getItems()).map((item) => item.getLabel()));
-			expect(titles).to.include.members(['First fix', 'Second fix']);
-			expect(await menu.getItem('First')).to.be.undefined;
-		} finally {
-			await menu.close();
-		}
-		expect((await editor.getText()).trim()).to.equal('Original text');
+	it('lists enabled actions, matches exact titles and dismisses without editing', async function () {
+		menu = await editor.openQuickFix();
+		const items = await menu.getItems();
+		expect(items.map((item) => item.getLabel())).to.deep.equal(['First fix', 'Second fix']);
+		expect(await menu.getItem('First')).to.be.undefined;
+		expect(await menu.getItem('Disabled fix')).to.be.undefined;
+		await menu.close();
+		expect(await editor.isDirty()).to.be.false;
 	});
 
-	it('clicks the second action instead of accepting the focused first action', async function () {
-		const menu = await editor.openQuickFix();
-		const items = await menu.getItems();
-		expect(await items[0].getLabel()).to.equal('First fix');
+	it('clicks the second action while the first has focus', async function () {
+		menu = await editor.openQuickFix();
+		const first = await menu.getItem('First fix');
 		const second = await menu.getItem('Second fix');
-		expect(second).to.exist;
+		expect(await first!.isFocused()).to.be.true;
+		expect(await second!.isFocused()).to.be.false;
 		await second!.select();
 		await waitFor(() => editor.isDirty(), { timeout: 5000, message: 'Quick Fix did not edit the document' });
-		expect((await editor.getText()).trim()).to.equal('Second fix');
+		expect((await editor.getTextAtLine(1)).trim()).to.equal('Second fix');
+	});
+
+	it('does not accept an existing menu or dismiss a newer one', async function () {
+		menu = await editor.openQuickFix();
+		await rejects(editor.openQuickFix(), /already open/);
+		const previous = menu;
+		await previous.close();
+		menu = await editor.openQuickFix();
+		await previous.close();
+		await menu.select('First fix');
+		await waitFor(() => editor.isDirty(), { timeout: 5000, message: 'First fix was not applied' });
+		expect((await editor.getTextAtLine(1)).trim()).to.equal('First fix');
+	});
+
+	it('rejects invalid timeouts before opening the menu', async function () {
+		for (const timeout of [0, -1, Infinity, NaN]) {
+			await rejects(editor.openQuickFix(timeout), RangeError);
+		}
+		menu = await editor.openQuickFix();
+	});
+
+	it('times out when there are no actions at the cursor', async function () {
+		await editor.moveCursor(3, 1);
+		await rejects(editor.openQuickFix(1500), /No Quick Fix actions/);
+	});
+
+	it('reports a click that leaves the menu open', async function () {
+		menu = await editor.openQuickFix();
+		const [item] = await menu.getItems();
+		item.click = async () => {};
+		await rejects(item.select(), /Quick Fix menu did not close/);
+		expect(await editor.isDirty()).to.be.false;
+	});
+
+	it('finds a virtualized action and refuses to click an obsolete row', async function () {
+		await editor.moveCursor(2, 1);
+		menu = await editor.openQuickFix();
+		const initial = await menu.getItems();
+		expect(initial.map((item) => item.getLabel())).not.to.include('Fix 60');
+		const last = await menu.getItem('Fix 60');
+		expect(last).to.exist;
+		await rejects(initial[0].select(), /stale element|no longer available/i);
+		await last!.select();
+		await waitFor(() => editor.isDirty(), { timeout: 5000, message: 'Last fix was not applied' });
+		expect((await editor.getTextAtLine(2)).trim()).to.equal('Fix 60');
 	});
 });

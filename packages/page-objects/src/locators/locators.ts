@@ -185,6 +185,7 @@ export interface Locators {
 	};
 	QuickFixMenu: {
 		constructor: By;
+		row: By;
 		item: By;
 		label: By;
 	};

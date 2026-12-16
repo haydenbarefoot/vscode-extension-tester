@@ -89,9 +89,34 @@ export class TextEditor extends Editor {
 	 * @param timeout maximum time in milliseconds to wait for the menu
 	 */
 	async openQuickFix(timeout: number = 5000): Promise<QuickFixMenu> {
+		if (!Number.isFinite(timeout) || timeout <= 0) {
+			throw new RangeError('Quick Fix timeout must be a positive finite number');
+		}
+		const widget = TextEditor.locators.QuickFixMenu.constructor;
+		// Ctrl+. can accept the focused action if an action menu is already open.
+		if ((await this.getDriver().findElements(widget)).length) {
+			throw new Error('An action menu is already open');
+		}
 		const input = await this.findElement(TextEditor.locators.Editor.inputArea);
 		await input.sendKeys(Key.chord(TextEditor.ctlKey, '.'));
-		return QuickFixMenu.waitForOpen(timeout);
+		const menu = await this.getDriver().wait(
+			async () => {
+				try {
+					const [popup] = await this.findElements(widget);
+					if (popup && (await popup.isDisplayed()) && (await popup.findElements(TextEditor.locators.QuickFixMenu.item)).length) {
+						return new QuickFixMenu(popup);
+					}
+				} catch (err) {
+					if (!(err instanceof error.StaleElementReferenceError)) {
+						throw err;
+					}
+				}
+				return undefined;
+			},
+			timeout,
+			'No Quick Fix actions appeared at the cursor',
+		);
+		return menu!;
 	}
 
 	/**

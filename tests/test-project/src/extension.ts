@@ -11,11 +11,20 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.languages.registerCodeActionsProvider(
 			{ scheme: 'file', pattern: '**/quick-fix.txt' },
 			{
-				provideCodeActions(document) {
-					return ['First fix', 'Second fix'].map((title) => {
+				provideCodeActions(document, range) {
+					const line = range.start.line;
+					if (line > 1) {
+						return [];
+					}
+					const titles = line === 0 ? ['First fix', 'Second fix', 'Disabled fix'] : Array.from({ length: 60 }, (_, i) => 'Fix ' + (i + 1));
+					return titles.map((title) => {
 						const action = new vscode.CodeAction(title, vscode.CodeActionKind.QuickFix);
+						if (title === 'Disabled fix') {
+							action.disabled = { reason: 'Unavailable' };
+							return action;
+						}
 						action.edit = new vscode.WorkspaceEdit();
-						action.edit.replace(document.uri, document.lineAt(0).range, title);
+						action.edit.replace(document.uri, document.lineAt(line).range, title);
 						return action;
 					});
 				},

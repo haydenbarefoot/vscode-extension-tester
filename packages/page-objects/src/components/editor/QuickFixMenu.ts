@@ -19,73 +19,133 @@ import { error, Key, WebElement } from 'selenium-webdriver';
 import { Menu } from '../menu/Menu';
 import { MenuItem } from '../menu/MenuItem';
 
+interface ActionRow {
+	element: WebElement;
+	label: string;
+	index: string;
+	focused: boolean;
+}
+
+interface ActionPage {
+	items: ActionRow[];
+	complete: boolean;
+}
+
 /** The Quick Fix popup opened from a text editor. */
 export class QuickFixMenu extends Menu {
-	/** The action widget is an overlay and can be outside the editor element. */
-	static async waitForOpen(timeout: number): Promise<QuickFixMenu> {
-		const locators = QuickFixMenu.locators.QuickFixMenu;
-		const menu = await QuickFixMenu.driver.wait(
-			async () => {
-				for (const widget of await QuickFixMenu.driver.findElements(locators.constructor)) {
-					try {
-						if ((await widget.isDisplayed()) && (await widget.findElements(locators.item)).length) {
-							return new QuickFixMenu(widget);
-						}
-					} catch (err) {
-						if (!(err instanceof error.StaleElementReferenceError)) {
-							throw err;
-						}
-					}
-				}
-				return undefined;
-			},
-			timeout,
-			'No Quick Fix actions appeared at the cursor',
+	// Read each row and its identity together. Monaco reuses row elements as the list scrolls.
+	private async readPage(): Promise<ActionPage> {
+		const { row, item, label } = QuickFixMenu.locators.QuickFixMenu;
+		return this.getDriver().executeScript<ActionPage>(
+			`const [menu, row, item, label] = arguments;
+			const rows = Array.from(menu.querySelectorAll(row));
+			return {
+				complete: rows.some(r => r.dataset.index === '0') && rows.some(r => r.dataset.lastElement === 'true'),
+				items: rows.filter(r => r.matches(item)).map(r => ({
+					element: r, label: r.querySelector(label).textContent, index: r.dataset.index, focused: r.classList.contains('focused')
+				}))
+			};`,
+			this,
+			row.value,
+			item.value,
+			label.value,
 		);
-		// WebDriver.wait only resolves for a truthy result.
-		return menu!;
 	}
 
 	/** Get the enabled actions currently rendered, excluding group headings. */
 	async getItems(): Promise<QuickFixItem[]> {
-		const rows = await this.findElements(QuickFixMenu.locators.QuickFixMenu.item);
-		return rows.map((row) => new QuickFixItem(row, this));
+		return (await this.readPage()).items.map((row) => new QuickFixItem(row, this));
 	}
 
-	/** Find a rendered action by its exact title. */
+	/** Search by exact title, advancing focus to reveal virtualized rows when needed. */
 	async getItem(name: string): Promise<QuickFixItem | undefined> {
-		for (const item of await this.getItems()) {
-			if ((await item.getLabel()) === name) {
-				return item;
+		const visited = new Set<string>();
+		let page = await this.readPage();
+		for (;;) {
+			const match = page.items.find((item) => item.label === name);
+			if (match) {
+				return new QuickFixItem(match, this);
 			}
+			const current = page.items.find((item) => item.focused);
+			if (page.complete || !current || visited.has(current.index)) {
+				return undefined;
+			}
+			visited.add(current.index);
+			if (!(await this.hasFocus())) {
+				throw new Error('Quick Fix menu lost focus during lookup');
+			}
+			await this.getDriver().actions().sendKeys(Key.DOWN).perform();
+			const next = await this.getDriver().wait(
+				async () => {
+					const candidate = await this.readPage();
+					return candidate.items.some((item) => item.focused && item.index !== current.index) ? candidate : undefined;
+				},
+				2000,
+				'Quick Fix list did not advance',
+			);
+			page = next!;
 		}
-		return undefined;
 	}
 
-	/** Dismiss the menu without applying a fix. */
-	async close(): Promise<void> {
-		await this.getDriver().actions().sendKeys(Key.ESCAPE).perform();
-		await this.getDriver().wait(async () => {
-			try {
-				return !(await this.isDisplayed());
-			} catch (err) {
-				if (err instanceof error.StaleElementReferenceError) {
-					return true;
-				}
-				throw err;
+	private async hasFocus(): Promise<boolean> {
+		return this.getDriver().executeScript<boolean>('return arguments[0].contains(document.activeElement)', this);
+	}
+
+	private async isOpen(): Promise<boolean> {
+		try {
+			return await this.isDisplayed();
+		} catch (err) {
+			if (err instanceof error.StaleElementReferenceError) {
+				return false;
 			}
-		}, 5000);
+			throw err;
+		}
+	}
+
+	/** Wait for this popup to disappear, independently of any document edit. */
+	async waitForClose(): Promise<void> {
+		await this.getDriver().wait(async () => !(await this.isOpen()), 5000, 'Quick Fix menu did not close');
+	}
+
+	/** Dismiss only this menu. A previous selection may already have closed it. */
+	async close(): Promise<void> {
+		if ((await this.isOpen()) && (await this.hasFocus())) {
+			await this.getDriver().actions().sendKeys(Key.ESCAPE).perform();
+			await this.waitForClose();
+		}
 	}
 }
 
 /** A selectable code action in the Quick Fix menu. */
 export class QuickFixItem extends MenuItem {
-	constructor(row: WebElement, parent: QuickFixMenu) {
-		super(row, parent);
-		this.parent = parent;
+	constructor(private readonly row: ActionRow, private readonly menu: QuickFixMenu) {
+		super(row.element, menu);
+		this.parent = menu;
+		this.label = row.label;
 	}
 
-	async getLabel(): Promise<string> {
-		return this.findElement(QuickFixItem.locators.QuickFixMenu.label).getText();
+	async isFocused(): Promise<boolean> {
+		return (await this.getAttribute('class'))?.split(/\s+/).includes('focused') ?? false;
+	}
+
+	async select(): Promise<undefined> {
+		const { item, label } = QuickFixItem.locators.QuickFixMenu;
+		const valid = await this.getDriver().executeScript<boolean>(
+			`const [menu, row, item, label, index, title] = arguments;
+			return menu.contains(document.activeElement) && menu.contains(row) && row.matches(item)
+				&& row.dataset.index === index && row.querySelector(label)?.textContent === title;`,
+			this.menu,
+			this,
+			item.value,
+			label.value,
+			this.row.index,
+			this.label,
+		);
+		if (!valid) {
+			throw new Error('Quick Fix action is no longer available: ' + this.label);
+		}
+		await this.click();
+		await this.menu.waitForClose();
+		return undefined;
 	}
 }

@@ -179,8 +179,9 @@ const editor = {
 		closePart: 'find',
 	},
 	QuickFixMenu: {
-		constructor: By.css('.action-widget'),
-		item: By.css('.monaco-list-row.action:not(.option-disabled)'),
+		constructor: By.css('.action-widget:focus-within'),
+		row: By.css('.monaco-list-row'),
+		item: By.css('.monaco-list-row.action:not(.option-disabled):not([aria-disabled="true"])'),
 		label: By.css('span.title'),
 	},
 	ContentAssist: {
