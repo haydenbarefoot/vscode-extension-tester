@@ -95,13 +95,12 @@ export class QuickFixMenu extends Menu {
 		}
 	}
 
-	private async hasFocus(): Promise<boolean> {
-		return this.getDriver().executeScript<boolean>('return arguments[0].contains(document.activeElement)', this);
-	}
-
-	private async isOpen(): Promise<boolean> {
+	private async isOpen(requireFocus = false): Promise<boolean> {
 		try {
-			return await this.isDisplayed();
+			if (!(await this.isDisplayed())) {
+				return false;
+			}
+			return !requireFocus || (await this.getDriver().executeScript<boolean>('return arguments[0].contains(document.activeElement)', this));
 		} catch (err) {
 			if (err instanceof error.StaleElementReferenceError) {
 				return false;
@@ -117,7 +116,7 @@ export class QuickFixMenu extends Menu {
 
 	/** Dismiss only this menu. A previous selection may already have closed it. */
 	async close(): Promise<void> {
-		if ((await this.isOpen()) && (await this.hasFocus())) {
+		if (await this.isOpen(true)) {
 			await this.getDriver().actions().sendKeys(Key.ESCAPE).perform();
 			await this.waitForClose();
 		}

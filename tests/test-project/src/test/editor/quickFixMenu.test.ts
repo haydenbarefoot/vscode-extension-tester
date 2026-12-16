@@ -24,10 +24,12 @@ import { waitFor } from '../testUtils';
 describe('QuickFixMenu', function () {
 	this.timeout(30000);
 	let editor: TextEditor;
+	let fixtureOpened = false;
 	let menu: QuickFixMenu | undefined;
 
 	beforeEach(async function () {
 		this.timeout(120000);
+		fixtureOpened = false;
 		await VSBrowser.instance.openResources(path.resolve(__dirname, '..', '..', '..', 'resources', 'quick-fix.txt'));
 		const view = new EditorView();
 		await waitFor(async () => (await view.getOpenEditorTitles()).includes('quick-fix.txt'), {
@@ -35,10 +37,14 @@ describe('QuickFixMenu', function () {
 			message: 'Quick Fix fixture did not open',
 		});
 		editor = (await view.openEditor('quick-fix.txt')) as TextEditor;
+		fixtureOpened = true;
 		await editor.moveCursor(1, 1);
 	});
 
 	afterEach(async function () {
+		if (!fixtureOpened) {
+			return;
+		}
 		await menu?.close();
 		menu = undefined;
 		if (await editor.isDirty()) {
@@ -79,6 +85,18 @@ describe('QuickFixMenu', function () {
 		await menu.select('First fix');
 		await waitFor(() => editor.isDirty(), { timeout: 5000, message: 'First fix was not applied' });
 		expect((await editor.getTextAtLine(1)).trim()).to.equal('First fix');
+	});
+
+	it('tolerates the popup disappearing between visibility and focus checks', async function () {
+		menu = await editor.openQuickFix();
+		const popup = menu;
+		const closing = new QuickFixMenu(popup);
+		closing.isDisplayed = async () => {
+			await popup.close();
+			return true;
+		};
+		await closing.close();
+		expect(await editor.isDirty()).to.be.false;
 	});
 
 	it('rejects invalid timeouts before opening the menu', async function () {
