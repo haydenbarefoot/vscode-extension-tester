@@ -162,8 +162,20 @@ export class QuickFixItem extends MenuItem {
 	}
 
 	async click(): Promise<void> {
-		await this.validateAndReadFocus();
-		await super.click();
+		const wait = this.getWaitHelper();
+		let retrying = false;
+		// Recheck the row after clearing an overlay. A reused row must never receive a fallback click.
+		await wait.withRetry(
+			async () => {
+				if (retrying) {
+					await wait.parkPointer();
+				}
+				await this.validateAndReadFocus();
+				retrying = true;
+				await this.row.element.click();
+			},
+			{ maxRetries: 2, isRetryable: (err) => err instanceof error.ElementClickInterceptedError },
+		);
 	}
 
 	async select(): Promise<undefined> {

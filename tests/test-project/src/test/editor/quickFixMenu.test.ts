@@ -18,7 +18,7 @@
 import { rejects } from 'node:assert/strict';
 import * as path from 'node:path';
 import { expect } from 'chai';
-import { afterEach, beforeEach, EditorView, QuickFixMenu, TextEditor, VSBrowser, Workbench } from 'vscode-extension-tester';
+import { afterEach, beforeEach, EditorView, error, QuickFixItem, QuickFixMenu, TextEditor, VSBrowser, WebElement, Workbench } from 'vscode-extension-tester';
 import { waitFor } from '../testUtils';
 
 describe('QuickFixMenu', function () {
@@ -27,6 +27,7 @@ describe('QuickFixMenu', function () {
 	let menu: QuickFixMenu | undefined;
 
 	beforeEach(async function () {
+		this.timeout(120000);
 		await VSBrowser.instance.openResources(path.resolve(__dirname, '..', '..', '..', 'resources', 'quick-fix.txt'));
 		const view = new EditorView();
 		await waitFor(async () => (await view.getOpenEditorTitles()).includes('quick-fix.txt'), {
@@ -90,6 +91,23 @@ describe('QuickFixMenu', function () {
 	it('times out when there are no actions at the cursor', async function () {
 		await editor.moveCursor(3, 1);
 		await rejects(editor.openQuickFix(1500), /No Quick Fix actions/);
+	});
+
+	it('rejects a row reused between intercepted click attempts', async function () {
+		menu = await editor.openQuickFix();
+		const [first] = await menu.getItems();
+		const element = new WebElement(first.getDriver(), first.getId());
+		const index = (await element.getAttribute('data-index'))!;
+		const item = new QuickFixItem({ element, index, label: await first.getLabel(), focused: await first.isFocused() }, menu);
+		let attempts = 0;
+		element.click = async () => {
+			attempts++;
+			await element.getDriver().executeScript("arguments[0].dataset.index = '99'", element);
+			throw new error.ElementClickInterceptedError('Overlay intercepted the click');
+		};
+		await rejects(item.select(), /no longer available/);
+		expect(attempts).to.equal(1);
+		expect(await editor.isDirty()).to.be.false;
 	});
 
 	it('reports a click that leaves the menu open', async function () {
