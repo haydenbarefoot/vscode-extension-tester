@@ -178,8 +178,8 @@ const editor = {
 		previousMatch: 'Previous match',
 		closePart: 'find',
 	},
-	QuickFixMenu: {
-		constructor: By.css('.action-widget:focus-within'),
+	CodeActionMenu: {
+		constructor: By.css('.action-widget'),
 		row: By.css('.monaco-list-row'),
 		item: By.css('.monaco-list-row.action:not(.option-disabled):not([aria-disabled="true"])'),
 		label: By.css('span.title'),

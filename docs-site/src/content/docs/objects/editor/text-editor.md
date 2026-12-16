@@ -81,7 +81,7 @@ Windows means a lower case, encoded drive letter (`file:///c%3A/...`).
 
 ## Quick Fix
 
-Use `openQuickFix()` at the cursor to open the [QuickFixMenu](/vscode-extension-tester/objects/editor/quick-fix-menu/).
+Use `openQuickFix()` at the cursor to open the [CodeActionMenu](/vscode-extension-tester/objects/editor/code-action-menu/).
 
 ```typescript
 await editor.moveCursor(1, 1);

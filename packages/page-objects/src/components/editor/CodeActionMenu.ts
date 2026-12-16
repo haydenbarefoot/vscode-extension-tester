@@ -32,11 +32,11 @@ interface ActionPage {
 	hasFocus: boolean;
 }
 
-/** The Quick Fix popup opened from a text editor. */
-export class QuickFixMenu extends Menu {
+/** The code action menu shown by VS Code. */
+export class CodeActionMenu extends Menu {
 	// Read each row and its identity together. Monaco reuses row elements as the list scrolls.
-	private async readPage(): Promise<ActionPage> {
-		const { row, item, label } = QuickFixMenu.locators.QuickFixMenu;
+	private readPage(): Promise<ActionPage> {
+		const { row, item, label } = CodeActionMenu.locators.CodeActionMenu;
 		return this.getDriver().executeScript<ActionPage>(
 			`const [menu, row, item, label] = arguments;
 			const rows = Array.from(menu.querySelectorAll(row));
@@ -55,12 +55,16 @@ export class QuickFixMenu extends Menu {
 	}
 
 	/** Get the enabled actions currently rendered, excluding group headings. */
-	async getItems(): Promise<QuickFixItem[]> {
-		return (await this.readPage()).items.map((row) => new QuickFixItem(row, this));
+	async getItems(): Promise<CodeActionItem[]> {
+		return (await this.readPage()).items.map((row) => new CodeActionItem(row, this));
 	}
 
-	/** Search by exact title, advancing focus to reveal virtualized rows when needed. */
-	async getItem(name: string): Promise<QuickFixItem | undefined> {
+	/**
+	 * Search by exact title, advancing focus to reveal virtualized rows when needed.
+	 * @returns The matching action, or undefined if the lookup completes without a match.
+	 * @throws If focus is lost during navigation or the list does not advance.
+	 */
+	async getItem(name: string): Promise<CodeActionItem | undefined> {
 		const visited = new Set<string>();
 		let page = await this.readPage();
 		// From the first action, Up wraps directly to the far end of the list.
@@ -68,7 +72,7 @@ export class QuickFixMenu extends Menu {
 		for (;;) {
 			const match = page.items.find((item) => item.label === name);
 			if (match) {
-				return new QuickFixItem(match, this);
+				return new CodeActionItem(match, this);
 			}
 			const current = page.items.find((item) => item.focused);
 			if (page.complete || (current && visited.has(current.index))) {
@@ -78,7 +82,7 @@ export class QuickFixMenu extends Menu {
 				visited.add(current.index);
 			}
 			if (!page.hasFocus) {
-				throw new Error('Quick Fix menu lost focus during lookup');
+				throw new Error('Code action menu lost focus during lookup');
 			}
 			// Wheel scrolling can move the focused row outside the rendered range.
 			// A navigation key reveals the active row again even when current is absent.
@@ -89,13 +93,14 @@ export class QuickFixMenu extends Menu {
 					return candidate.items.some((item) => item.focused && item.index !== current?.index) ? candidate : undefined;
 				},
 				2000,
-				'Quick Fix list did not advance',
+				'Code action list did not advance',
 			);
 			page = next!;
 		}
 	}
 
-	private async isOpen(requireFocus = false): Promise<boolean> {
+	/** Check whether this menu is visible and optionally whether it contains focus. */
+	async isOpen(requireFocus = false): Promise<boolean> {
 		try {
 			if (!(await this.isDisplayed())) {
 				return false;
@@ -111,7 +116,7 @@ export class QuickFixMenu extends Menu {
 
 	/** Wait for this popup to disappear, independently of any document edit. */
 	async waitForClose(): Promise<void> {
-		await this.getDriver().wait(async () => !(await this.isOpen()), 5000, 'Quick Fix menu did not close');
+		await this.getDriver().wait(async () => !(await this.isOpen()), 5000, 'Code action menu did not close');
 	}
 
 	/** Dismiss only this menu. A previous selection may already have closed it. */
@@ -123,11 +128,11 @@ export class QuickFixMenu extends Menu {
 	}
 }
 
-/** A selectable code action in the Quick Fix menu. */
-export class QuickFixItem extends MenuItem {
+/** A selectable item in a code action menu. */
+export class CodeActionItem extends MenuItem {
 	constructor(
 		private readonly row: ActionRow,
-		private readonly menu: QuickFixMenu,
+		private readonly menu: CodeActionMenu,
 	) {
 		super(row.element, menu);
 		this.parent = menu;
@@ -135,7 +140,7 @@ export class QuickFixItem extends MenuItem {
 	}
 
 	private async validateAndReadFocus(): Promise<boolean> {
-		const { item, label } = QuickFixItem.locators.QuickFixMenu;
+		const { item, label } = CodeActionItem.locators.CodeActionMenu;
 		const focused = await this.getDriver().executeScript<boolean | null>(
 			`const [menu, row, item, label, index, title] = arguments;
 			if (!menu.contains(document.activeElement) || !menu.contains(row) || !row.matches(item)
@@ -151,7 +156,7 @@ export class QuickFixItem extends MenuItem {
 			this.label,
 		);
 		if (focused === null) {
-			throw new Error('Quick Fix action is no longer available: ' + this.label);
+			throw new Error('Code action is no longer available: ' + this.label);
 		}
 		return focused;
 	}

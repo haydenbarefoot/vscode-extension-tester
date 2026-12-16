@@ -18,14 +18,14 @@
 import { rejects } from 'node:assert/strict';
 import * as path from 'node:path';
 import { expect } from 'chai';
-import { afterEach, beforeEach, EditorView, error, QuickFixItem, QuickFixMenu, TextEditor, VSBrowser, WebElement, Workbench } from 'vscode-extension-tester';
+import { afterEach, beforeEach, EditorView, error, CodeActionItem, CodeActionMenu, TextEditor, VSBrowser, WebElement, Workbench } from 'vscode-extension-tester';
 import { waitFor } from '../testUtils';
 
-describe('QuickFixMenu', function () {
+describe('CodeActionMenu', function () {
 	this.timeout(30000);
 	let editor: TextEditor;
 	let fixtureOpened = false;
-	let menu: QuickFixMenu | undefined;
+	let menu: CodeActionMenu | undefined;
 
 	beforeEach(async function () {
 		this.timeout(120000);
@@ -75,6 +75,23 @@ describe('QuickFixMenu', function () {
 		expect((await editor.getTextAtLine(1)).trim()).to.equal('Second fix');
 	});
 
+	it('ignores an unfocused action widget when opening Quick Fix', async function () {
+		const driver = editor.getDriver();
+		const inactiveWidget = await driver.executeScript<WebElement>(
+			`const widget = document.createElement('div');
+			widget.className = 'action-widget';
+			arguments[0].prepend(widget);
+			return widget;`,
+			editor,
+		);
+		try {
+			menu = await editor.openQuickFix();
+			expect(await menu.getItem('First fix')).to.exist;
+		} finally {
+			await driver.executeScript('arguments[0].remove()', inactiveWidget);
+		}
+	});
+
 	it('does not accept an existing menu or dismiss a newer one', async function () {
 		menu = await editor.openQuickFix();
 		await rejects(editor.openQuickFix(), /already open/);
@@ -90,7 +107,7 @@ describe('QuickFixMenu', function () {
 	it('tolerates the popup disappearing between visibility and focus checks', async function () {
 		menu = await editor.openQuickFix();
 		const popup = menu;
-		const closing = new QuickFixMenu(popup);
+		const closing = new CodeActionMenu(popup);
 		closing.isDisplayed = async () => {
 			await popup.close();
 			return true;
@@ -116,7 +133,7 @@ describe('QuickFixMenu', function () {
 		const [first] = await menu.getItems();
 		const element = new WebElement(first.getDriver(), first.getId());
 		const index = (await element.getAttribute('data-index'))!;
-		const item = new QuickFixItem({ element, index, label: await first.getLabel(), focused: await first.isFocused() }, menu);
+		const item = new CodeActionItem({ element, index, label: await first.getLabel(), focused: await first.isFocused() }, menu);
 		let attempts = 0;
 		element.click = async () => {
 			attempts++;
@@ -132,7 +149,7 @@ describe('QuickFixMenu', function () {
 		menu = await editor.openQuickFix();
 		const [item] = await menu.getItems();
 		item.click = async () => {};
-		await rejects(item.select(), /Quick Fix menu did not close/);
+		await rejects(item.select(), /Code action menu did not close/);
 		expect(await editor.isDirty()).to.be.false;
 	});
 
@@ -146,7 +163,7 @@ describe('QuickFixMenu', function () {
 		const scroll = async () => {
 			const actions = popup.getDriver().actions();
 			const wheel = actions as typeof actions & {
-				scroll(x: number, y: number, deltaX: number, deltaY: number, origin: QuickFixMenu, duration: number): typeof actions;
+				scroll(x: number, y: number, deltaX: number, deltaY: number, origin: CodeActionMenu, duration: number): typeof actions;
 			};
 			await wheel.scroll(0, 0, 0, 500, popup, 100).perform();
 		};

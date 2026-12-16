@@ -1,8 +1,13 @@
 ---
-title: QuickFixMenu
+title: CodeActionMenu
 ---
 
 ## Open the menu
+
+`CodeActionMenu` represents the editor widget shared by Quick Fix, Refactor,
+Source Action, and the lightbulb. `TextEditor.openQuickFix()` opens it through
+Quick Fix. For the other entry points, wrap the widget element after opening it
+with the corresponding VS Code command or UI control.
 
 Place the cursor where a code action is available. Wait for the extension to
 finish providing diagnostics if it needs them to offer a fix.
@@ -36,7 +41,11 @@ try {
 
 `getItem(title)` matches the exact displayed title. If the title is missing from
 the rendered rows, it advances keyboard focus through a long list to reveal more
-actions. It returns `undefined` when no match is found. Lookup can change focus.
+actions. It returns `undefined` when the lookup completes without a match.
+If focus leaves the menu during navigation, it throws
+`Code action menu lost focus during lookup`. If the list fails to advance after
+a navigation key, it times out with `Code action list did not advance`.
+Lookup can change focus.
 Use `isFocused()` to check which action has focus. If scrolling hides the focused
 row, lookup resumes by moving keyboard focus within the menu.
 

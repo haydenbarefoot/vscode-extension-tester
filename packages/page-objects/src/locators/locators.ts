@@ -183,7 +183,7 @@ export interface Locators {
 		nextMatch: string;
 		previousMatch: string;
 	};
-	QuickFixMenu: {
+	CodeActionMenu: {
 		constructor: By;
 		row: By;
 		item: By;

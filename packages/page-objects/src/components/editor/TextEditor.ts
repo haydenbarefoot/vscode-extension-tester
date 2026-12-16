@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { ContentAssist, ContextMenu, InputBox, QuickFixMenu } from '../..';
+import { ContentAssist, ContextMenu, InputBox, CodeActionMenu } from '../..';
 import { Key, until, WebElement, error } from 'selenium-webdriver';
 import { fileURLToPath } from 'node:url';
 import { StatusBar } from '../statusBar/StatusBar';
@@ -88,23 +88,27 @@ export class TextEditor extends Editor {
 	 * Open Quick Fix at the cursor. Throws a timeout error if no actions appear.
 	 * @param timeout maximum time in milliseconds to wait for the menu
 	 */
-	async openQuickFix(timeout: number = 5000): Promise<QuickFixMenu> {
+	async openQuickFix(timeout: number = 5000): Promise<CodeActionMenu> {
 		if (!Number.isFinite(timeout) || timeout <= 0) {
 			throw new RangeError('Quick Fix timeout must be a positive finite number');
 		}
-		const widget = TextEditor.locators.QuickFixMenu.constructor;
+		const widget = TextEditor.locators.CodeActionMenu.constructor;
 		// Ctrl+. can accept the focused action if an action menu is already open.
-		if ((await this.getDriver().findElements(widget)).length) {
-			throw new Error('An action menu is already open');
+		for (const popup of await this.getDriver().findElements(widget)) {
+			if (await new CodeActionMenu(popup).isOpen(true)) {
+				throw new Error('An action menu is already open');
+			}
 		}
 		const input = await this.findElement(TextEditor.locators.Editor.inputArea);
 		await input.sendKeys(Key.chord(TextEditor.ctlKey, '.'));
 		const menu = await this.getDriver().wait(
 			async () => {
 				try {
-					const [popup] = await this.findElements(widget);
-					if (popup && (await popup.isDisplayed()) && (await popup.findElements(TextEditor.locators.QuickFixMenu.item)).length) {
-						return new QuickFixMenu(popup);
+					for (const popup of await this.findElements(widget)) {
+						const candidate = new CodeActionMenu(popup);
+						if ((await candidate.isOpen(true)) && (await popup.findElements(TextEditor.locators.CodeActionMenu.item)).length) {
+							return candidate;
+						}
 					}
 				} catch (err) {
 					if (!(err instanceof error.StaleElementReferenceError)) {
