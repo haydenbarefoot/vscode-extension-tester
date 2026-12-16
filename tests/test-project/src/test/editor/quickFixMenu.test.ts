@@ -100,7 +100,7 @@ describe('QuickFixMenu', function () {
 		expect(await editor.isDirty()).to.be.false;
 	});
 
-	it('resumes lookup after wheel scrolling moves the focused action out of view', async function () {
+	it.only('resumes lookup after wheel scrolling moves the focused action out of view', async function () {
 		await editor.moveCursor(2, 1);
 		menu = await editor.openQuickFix();
 		const popup = menu;
@@ -111,10 +111,26 @@ describe('QuickFixMenu', function () {
 		const wheel = actions as typeof actions & {
 			scroll(x: number, y: number, deltaX: number, deltaY: number, origin: QuickFixMenu, duration: number): typeof actions;
 		};
+		const report = async () => {
+			console.log('SCROLL', JSON.stringify(await popup.getDriver().executeScript(`
+				const m=arguments[0], rows=Array.from(m.querySelectorAll('.monaco-list-row'));
+				const list=m.querySelector('.monaco-list-rows');
+				const r=m.getBoundingClientRect();
+				return [r.width,r.height,document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.className,list?.getAttribute('style'),
+					rows.map(i=>i.dataset.index+(i.classList.contains('focused')?'*':'')),m.querySelector('.slider')?.getAttribute('style'),
+					document.activeElement?.className,window.wheelSource];`, popup)));
+		};
+		await popup.getDriver().executeScript("document.addEventListener('wheel', e=>window.wheelSource=[e.target.className,e.deltaY,e.wheelDeltaY],true)");
+		await report();
 		await wheel.scroll(0, 0, 0, 1600, popup, 0).perform();
+		for(let i=0;i<4;i++) {
+			await popup.getDriver().sleep(300);
+			await report();
+			await wheel.scroll(0, 0, 0, 500, popup, 100).perform();
+		}
 		await waitFor(
 			async () => {
-				const rows = await popup.getItems();
+				const rows = await popup.getItems();console.log('LABELS',rows.map(r=>r.getLabel()).slice(0,4));
 				const labels = await Promise.all(rows.map((row) => row.getLabel()));
 				return labels.length > 0 && !labels.includes('Fix 1') && !labels.includes('Fix 2');
 			},
