@@ -29,6 +29,7 @@ interface ActionRow {
 interface ActionPage {
 	items: ActionRow[];
 	complete: boolean;
+	hasFocus: boolean;
 }
 
 /** The Quick Fix popup opened from a text editor. */
@@ -40,6 +41,7 @@ export class QuickFixMenu extends Menu {
 			`const [menu, row, item, label] = arguments;
 			const rows = Array.from(menu.querySelectorAll(row));
 			return {
+				hasFocus: menu.contains(document.activeElement),
 				complete: rows.some(r => r.dataset.index === '0') && rows.some(r => r.dataset.lastElement === 'true'),
 				items: rows.filter(r => r.matches(item)).map(r => ({
 					element: r, label: r.querySelector(label).textContent, index: r.dataset.index, focused: r.classList.contains('focused')
@@ -61,24 +63,30 @@ export class QuickFixMenu extends Menu {
 	async getItem(name: string): Promise<QuickFixItem | undefined> {
 		const visited = new Set<string>();
 		let page = await this.readPage();
+		// From the first action, Up wraps directly to the far end of the list.
+		const direction = page.items[0]?.focused ? Key.UP : Key.DOWN;
 		for (;;) {
 			const match = page.items.find((item) => item.label === name);
 			if (match) {
 				return new QuickFixItem(match, this);
 			}
 			const current = page.items.find((item) => item.focused);
-			if (page.complete || !current || visited.has(current.index)) {
+			if (page.complete || (current && visited.has(current.index))) {
 				return undefined;
 			}
-			visited.add(current.index);
-			if (!(await this.hasFocus())) {
+			if (current) {
+				visited.add(current.index);
+			}
+			if (!page.hasFocus) {
 				throw new Error('Quick Fix menu lost focus during lookup');
 			}
-			await this.getDriver().actions().sendKeys(Key.DOWN).perform();
+			// Wheel scrolling can move the focused row outside the rendered range.
+			// A navigation key reveals the active row again even when current is absent.
+			await this.getDriver().actions().sendKeys(direction).perform();
 			const next = await this.getDriver().wait(
 				async () => {
 					const candidate = await this.readPage();
-					return candidate.items.some((item) => item.focused && item.index !== current.index) ? candidate : undefined;
+					return candidate.items.some((item) => item.focused && item.index !== current?.index) ? candidate : undefined;
 				},
 				2000,
 				'Quick Fix list did not advance',
@@ -127,16 +135,15 @@ export class QuickFixItem extends MenuItem {
 		this.label = row.label;
 	}
 
-	async isFocused(): Promise<boolean> {
-		return (await this.getAttribute('class'))?.split(/\s+/).includes('focused') ?? false;
-	}
-
-	async select(): Promise<undefined> {
+	private async validateAndReadFocus(): Promise<boolean> {
 		const { item, label } = QuickFixItem.locators.QuickFixMenu;
-		const valid = await this.getDriver().executeScript<boolean>(
+		const focused = await this.getDriver().executeScript<boolean | null>(
 			`const [menu, row, item, label, index, title] = arguments;
-			return menu.contains(document.activeElement) && menu.contains(row) && row.matches(item)
-				&& row.dataset.index === index && row.querySelector(label)?.textContent === title;`,
+			if (!menu.contains(document.activeElement) || !menu.contains(row) || !row.matches(item)
+				|| row.dataset.index !== index || row.querySelector(label)?.textContent !== title) {
+				return null;
+			}
+			return row.classList.contains('focused');`,
 			this.menu,
 			this,
 			item.value,
@@ -144,9 +151,22 @@ export class QuickFixItem extends MenuItem {
 			this.row.index,
 			this.label,
 		);
-		if (!valid) {
+		if (focused === null) {
 			throw new Error('Quick Fix action is no longer available: ' + this.label);
 		}
+		return focused;
+	}
+
+	async isFocused(): Promise<boolean> {
+		return this.validateAndReadFocus();
+	}
+
+	async click(): Promise<void> {
+		await this.validateAndReadFocus();
+		await super.click();
+	}
+
+	async select(): Promise<undefined> {
 		await this.click();
 		await this.menu.waitForClose();
 		return undefined;

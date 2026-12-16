@@ -100,6 +100,32 @@ describe('QuickFixMenu', function () {
 		expect(await editor.isDirty()).to.be.false;
 	});
 
+	it('resumes lookup after wheel scrolling moves the focused action out of view', async function () {
+		await editor.moveCursor(2, 1);
+		menu = await editor.openQuickFix();
+		const popup = menu;
+		const [first] = await popup.getItems();
+		expect(await first.isFocused()).to.be.true;
+		await popup.getDriver().executeScript(
+			"arguments[0].dispatchEvent(new WheelEvent('wheel', { deltaY: 1200, bubbles: true, cancelable: true }))",
+			first,
+		);
+		await waitFor(
+			async () => {
+				const rows = await popup.getItems();
+				return rows.length > 0 && rows.every((row) => !['Fix 1', 'Fix 2'].includes(row.getLabel()));
+			},
+			{ timeout: 5000, message: 'The first action did not scroll out of view' },
+		);
+		const focused = await Promise.all((await popup.getItems()).map((row) => row.isFocused()));
+		expect(focused).not.to.include(true);
+		const restored = await popup.getItem('Fix 2');
+		expect(restored).to.exist;
+		await restored!.click();
+		await waitFor(() => editor.isDirty(), { timeout: 5000, message: 'Direct click did not apply the action' });
+		expect((await editor.getTextAtLine(2)).trim()).to.equal('Fix 2');
+	});
+
 	it('finds a virtualized action and refuses to click an obsolete row', async function () {
 		await editor.moveCursor(2, 1);
 		menu = await editor.openQuickFix();
@@ -107,7 +133,10 @@ describe('QuickFixMenu', function () {
 		expect(initial.map((item) => item.getLabel())).not.to.include('Fix 60');
 		const last = await menu.getItem('Fix 60');
 		expect(last).to.exist;
-		await rejects(initial[0].select(), /stale element|no longer available/i);
+		const obsolete = /stale element|no longer available/i;
+		await rejects(initial[0].isFocused(), obsolete);
+		await rejects(initial[0].click(), obsolete);
+		await rejects(initial[0].select(), obsolete);
 		await last!.select();
 		await waitFor(() => editor.isDirty(), { timeout: 5000, message: 'Last fix was not applied' });
 		expect((await editor.getTextAtLine(2)).trim()).to.equal('Fix 60');

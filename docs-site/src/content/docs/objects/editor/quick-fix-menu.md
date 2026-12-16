@@ -37,10 +37,11 @@ try {
 `getItem(title)` matches the exact displayed title. If the title is missing from
 the rendered rows, it advances keyboard focus through a long list to reveal more
 actions. It returns `undefined` when no match is found. Lookup can change focus.
-Use `isFocused()` to check which action has focus.
+Use `isFocused()` to check which action has focus. If scrolling hides the focused
+row, lookup resumes by moving keyboard focus within the menu.
 
-`select()` checks that the row still represents the same enabled action, clicks it
-and waits for the popup to close. Wait separately for the expected change to the
+`isFocused()`, `click()` and `select()` reject stale or reused rows. Use `click()`
+for a direct click or `select()` to also wait for the popup to close. Wait separately for the expected change to the
 document or any follow-up prompt. Use `close()` to dismiss the popup without
 selecting anything. Calling it again after the popup closes is safe.
 
