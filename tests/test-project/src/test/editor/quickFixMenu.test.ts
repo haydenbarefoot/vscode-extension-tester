@@ -106,10 +106,12 @@ describe('QuickFixMenu', function () {
 		const popup = menu;
 		const [first] = await popup.getItems();
 		expect(await first.isFocused()).to.be.true;
-		await popup.getDriver().executeScript(
-			"arguments[0].dispatchEvent(new WheelEvent('wheel', { deltaY: 1200, bubbles: true, cancelable: true }))",
-			first,
-		);
+		// The Selenium JS binding supports wheel input, but its type declarations omit scroll().
+		const actions = popup.getDriver().actions();
+		const wheel = actions as typeof actions & {
+			scroll(x: number, y: number, deltaX: number, deltaY: number, origin: QuickFixMenu, duration: number): typeof actions;
+		};
+		await wheel.scroll(0, 0, 0, 1600, popup, 0).perform();
 		await waitFor(
 			async () => {
 				const rows = await popup.getItems();
